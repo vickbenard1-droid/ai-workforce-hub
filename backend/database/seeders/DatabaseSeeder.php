@@ -278,6 +278,9 @@ class DatabaseSeeder extends Seeder
         // 7. Platform Settings
         PlatformSetting::firstOrCreate(['key' => 'platform.name'], ['value' => 'AI Workforce Hub', 'group' => 'general', 'is_public' => true]);
         PlatformSetting::firstOrCreate(['key' => 'security.require_approval_default'], ['value' => true, 'group' => 'security', 'is_public' => false]);
+
+        // 8. Phase 3 Core AI Employees, Tool Registry & Departments
+        $this->call(CoreWorkforceSeeder::class);
     }
 
     private function seedTestBusiness(

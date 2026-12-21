@@ -2,8 +2,10 @@
 
 use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\AgentController;
+use App\Http\Controllers\Api\AgentEngineController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BillingController;
+use App\Http\Controllers\Api\SocialMediaController;
 use App\Http\Controllers\Api\TaskOrchestrationController;
 use App\Http\Controllers\Api\TeamController;
 use App\Http\Controllers\Api\WorkspaceController;
@@ -90,6 +92,34 @@ Route::prefix('v1')->group(function () {
             Route::post('/team/invite', [TeamController::class, 'invite']);
             Route::put('/team/members/{membershipId}/role', [TeamController::class, 'updateRole']);
             Route::delete('/team/members/{membershipId}', [TeamController::class, 'removeMember']);
+
+            // Phase 3: Agent Engine, Memory, Tools, Orchestration, Teams & Monitoring
+            Route::get('/tools', [AgentEngineController::class, 'listTools']);
+            Route::get('/memories', [AgentEngineController::class, 'listMemories']);
+            Route::post('/memories', [AgentEngineController::class, 'storeMemory']);
+            Route::post('/memories/search', [AgentEngineController::class, 'searchMemories']);
+            Route::delete('/memories/{id}', [AgentEngineController::class, 'deleteMemory']);
+            Route::post('/agents/{agentId}/execute', [AgentEngineController::class, 'executeAgent'])
+                ->middleware('throttle:ai-gateway');
+            Route::post('/tasks/{taskId}/execute', [AgentEngineController::class, 'executeTask'])
+                ->middleware('throttle:ai-gateway');
+            Route::post('/delegations', [AgentEngineController::class, 'delegateTask']);
+            Route::get('/teams', [AgentEngineController::class, 'listTeams']);
+            Route::post('/teams', [AgentEngineController::class, 'storeTeam']);
+            Route::get('/monitoring', [AgentEngineController::class, 'monitoring']);
+
+            // Phase 3: Social Media Management Workspace
+            Route::prefix('social')->group(function () {
+                Route::get('/brand-profile', [SocialMediaController::class, 'getBrandProfile']);
+                Route::put('/brand-profile', [SocialMediaController::class, 'upsertBrandProfile']);
+                Route::get('/accounts', [SocialMediaController::class, 'listAccounts']);
+                Route::post('/accounts', [SocialMediaController::class, 'connectAccount']);
+                Route::get('/posts', [SocialMediaController::class, 'listPosts']);
+                Route::post('/posts', [SocialMediaController::class, 'storePost']);
+                Route::post('/posts/{postId}/approve', [SocialMediaController::class, 'approvePost']);
+                Route::post('/posts/{postId}/publish', [SocialMediaController::class, 'publishPost']);
+                Route::get('/analytics', [SocialMediaController::class, 'analytics']);
+            });
         });
     });
 });
