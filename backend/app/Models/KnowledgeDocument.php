@@ -15,20 +15,28 @@ class KnowledgeDocument extends Model
     protected $fillable = [
         'uuid',
         'tenant_id',
+        'knowledge_base_id',
         'uploaded_by_user_id',
         'title',
+        'source_type',
+        'category',
+        'classification',
+        'allowed_agent_ids',
         'file_name',
         'mime_type',
         'file_size_bytes',
         'storage_path',
         'content_excerpt',
         'status',
+        'version',
+        'processing_error',
         'metadata',
     ];
 
     protected function casts(): array
     {
         return [
+            'allowed_agent_ids' => 'array',
             'metadata' => 'array',
         ];
     }

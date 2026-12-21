@@ -8,7 +8,7 @@ use Illuminate\Support\Collection;
 
 class AgentMemoryService
 {
-    public const VALID_TYPES = ['session', 'episodic', 'semantic', 'procedural'];
+    public const VALID_TYPES = ['session', 'episodic', 'semantic', 'procedural', 'organizational'];
 
     public function store(
         int $tenantId,

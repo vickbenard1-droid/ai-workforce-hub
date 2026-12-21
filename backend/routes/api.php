@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\AutonomousExecutionController;
 use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\IntegrationController;
+use App\Http\Controllers\Api\IntelligenceController;
 use App\Http\Controllers\Api\SocialMediaController;
 use App\Http\Controllers\Api\TaskOrchestrationController;
 use App\Http\Controllers\Api\TeamController;
@@ -150,6 +151,22 @@ Route::prefix('v1')->group(function () {
             Route::post('/autonomous/{executionId}/pause', [AutonomousExecutionController::class, 'pause']);
             Route::post('/autonomous/{executionId}/resume', [AutonomousExecutionController::class, 'resume']);
             Route::post('/autonomous/{executionId}/cancel', [AutonomousExecutionController::class, 'cancel']);
+
+            // Phase 5: Advanced Business Knowledge, RAG, Organizational Memory, BI & Agent Evaluation
+            Route::get('/knowledge/bases', [IntelligenceController::class, 'listKnowledgeBases']);
+            Route::post('/knowledge/bases', [IntelligenceController::class, 'storeKnowledgeBase']);
+            Route::post('/knowledge/documents/{id}/reprocess', [IntelligenceController::class, 'reprocessDocument']);
+            Route::delete('/knowledge/documents/{id}', [IntelligenceController::class, 'deleteDocument']);
+            Route::post('/knowledge/search', [IntelligenceController::class, 'searchKnowledge']);
+            Route::get('/business-profile', [IntelligenceController::class, 'getBusinessProfile']);
+            Route::put('/business-profile', [IntelligenceController::class, 'upsertBusinessProfile']);
+            Route::get('/organizational-memory', [IntelligenceController::class, 'listOrganizationalMemory']);
+            Route::post('/organizational-memory', [IntelligenceController::class, 'storeOrganizationalMemory']);
+            Route::post('/intelligence/query', [IntelligenceController::class, 'intelligenceQuery']);
+            Route::get('/evaluations', [IntelligenceController::class, 'listEvaluations']);
+            Route::post('/evaluations', [IntelligenceController::class, 'storeEvaluation']);
+            Route::post('/evaluations/{id}/run', [IntelligenceController::class, 'runEvaluation']);
+            Route::get('/agents/{agentId}/performance', [IntelligenceController::class, 'agentPerformance']);
         });
     });
 });
