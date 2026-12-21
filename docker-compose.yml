@@ -1,0 +1,125 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+    container_name: awh_app
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    volumes:
+      - ./backend:/var/www/html
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - awh_network
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: awh_nginx
+    restart: unless-stopped
+    ports:
+      - "8000:80"
+    volumes:
+      - ./backend:/var/www/html
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app
+    networks:
+      - awh_network
+
+  queue:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+    container_name: awh_queue
+    restart: unless-stopped
+    command: php artisan queue:work redis --sleep=3 --tries=3 --max-time=3600
+    env_file:
+      - ./backend/.env
+    volumes:
+      - ./backend:/var/www/html
+    depends_on:
+      - app
+      - redis
+    networks:
+      - awh_network
+
+  reverb:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+    container_name: awh_reverb
+    restart: unless-stopped
+    command: php artisan reverb:start --host=0.0.0.0 --port=8080
+    ports:
+      - "8080:8080"
+    env_file:
+      - ./backend/.env
+    volumes:
+      - ./backend:/var/www/html
+    depends_on:
+      - app
+      - redis
+    networks:
+      - awh_network
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+    container_name: awh_frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - nginx
+    networks:
+      - awh_network
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: awh_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-ai_workforce_hub}
+      POSTGRES_USER: ${DB_USERNAME:-awh_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change_me_in_production}
+    ports:
+      - "5432:5432"
+    volumes:
+      - awh_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-awh_user} -d ${DB_DATABASE:-ai_workforce_hub}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - awh_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: awh_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - awh_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - awh_network
+
+volumes:
+  awh_pgdata:
+  awh_redisdata:
+
+networks:
+  awh_network:
+    driver: bridge

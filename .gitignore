@@ -1,0 +1,21 @@
+# Root gitignore
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.local
+.env.*.local
+
+# Backend
+backend/vendor/
+backend/node_modules/
+backend/storage/*.key
+backend/database/*.sqlite
+backend/public/hot
+backend/public/storage
+backend/.phpunit.result.cache
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
