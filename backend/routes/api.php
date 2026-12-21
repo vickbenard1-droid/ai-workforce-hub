@@ -1,8 +1,92 @@
 <?php
 
-use Illuminate\Http\Request;
+use App\Http\Controllers\Api\AdminDashboardController;
+use App\Http\Controllers\Api\AgentController;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BillingController;
+use App\Http\Controllers\Api\TaskOrchestrationController;
+use App\Http\Controllers\Api\TeamController;
+use App\Http\Controllers\Api\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
+// Public health & auth endpoints
+Route::prefix('v1')->group(function () {
+    Route::get('/health', fn () => response()->json([
+        'status' => 'ok',
+        'service' => 'AI Workforce Hub API',
+        'version' => '1.0.0-phase1',
+    ]));
+
+    Route::middleware('throttle:auth')->group(function () {
+        Route::post('/auth/register-business', [AuthController::class, 'registerBusiness']);
+        Route::post('/auth/login', [AuthController::class, 'login']);
+    });
+
+    // Authenticated endpoints
+    Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
+        Route::get('/auth/me', [AuthController::class, 'me']);
+        Route::post('/auth/logout', [AuthController::class, 'logout']);
+        Route::post('/invitations/accept', [TeamController::class, 'acceptInvitation']);
+
+        // Super Administrator Dashboard API
+        Route::prefix('admin')->middleware('super.admin')->group(function () {
+            Route::get('/overview', [AdminDashboardController::class, 'overview']);
+            Route::get('/businesses', [AdminDashboardController::class, 'businesses']);
+            Route::get('/users', [AdminDashboardController::class, 'users']);
+            Route::get('/subscriptions', [AdminDashboardController::class, 'subscriptions']);
+            Route::get('/providers', [AdminDashboardController::class, 'providers']);
+            Route::post('/providers/credentials', [AdminDashboardController::class, 'storePlatformCredential']);
+            Route::post('/models', [AdminDashboardController::class, 'storeModel']);
+            Route::post('/agents', [AdminDashboardController::class, 'storePlatformAgent']);
+            Route::get('/audit-logs', [AdminDashboardController::class, 'auditLogs']);
+            Route::get('/settings', [AdminDashboardController::class, 'settings']);
+            Route::post('/settings', [AdminDashboardController::class, 'updateSetting']);
+        });
+
+        // Multi-Tenant Business Owner Workspace API (strictly isolated via EnsureTenantAccess)
+        Route::prefix('workspace')->middleware('tenant.access')->group(function () {
+            Route::get('/overview', [WorkspaceController::class, 'overview']);
+            Route::get('/models', [WorkspaceController::class, 'listModels']);
+            Route::put('/settings', [WorkspaceController::class, 'updateSettings']);
+
+            // Agents & Marketplace
+            Route::get('/agents', [AgentController::class, 'index']);
+            Route::post('/agents', [AgentController::class, 'store']);
+            Route::get('/agents/{id}', [AgentController::class, 'show']);
+            Route::put('/agents/{id}', [AgentController::class, 'update']);
+            Route::delete('/agents/{id}', [AgentController::class, 'destroy']);
+            Route::get('/marketplace', [AgentController::class, 'marketplace']);
+            Route::post('/marketplace/{platformAgentId}/deploy', [AgentController::class, 'deployFromMarketplace']);
+
+            // AI Workspace Chat
+            Route::post('/agents/{agentId}/chat', [WorkspaceController::class, 'chatWithAgent'])
+                ->middleware('throttle:ai-gateway');
+
+            // Tasks, Workflows & Approvals
+            Route::get('/orchestration', [TaskOrchestrationController::class, 'index']);
+            Route::post('/tasks', [TaskOrchestrationController::class, 'storeTask']);
+            Route::post('/tasks/{taskId}/retry', [TaskOrchestrationController::class, 'retryTask']);
+            Route::post('/approvals/{approvalId}/review', [TaskOrchestrationController::class, 'reviewApproval']);
+
+            // Knowledge Base & Integrations
+            Route::get('/knowledge', [WorkspaceController::class, 'listKnowledge']);
+            Route::post('/knowledge', [WorkspaceController::class, 'storeKnowledge']);
+            Route::get('/integrations', [WorkspaceController::class, 'listIntegrations']);
+            Route::post('/integrations', [WorkspaceController::class, 'storeIntegration']);
+
+            // BYOK AI Provider Credentials
+            Route::get('/provider-credentials', [WorkspaceController::class, 'listCredentials']);
+            Route::post('/provider-credentials', [WorkspaceController::class, 'storeCredential']);
+
+            // Billing & Credits
+            Route::get('/billing', [BillingController::class, 'overview']);
+            Route::post('/billing/subscribe', [BillingController::class, 'subscribe']);
+
+            // Team Members
+            Route::get('/team', [TeamController::class, 'index']);
+            Route::post('/team/invite', [TeamController::class, 'invite']);
+            Route::put('/team/members/{membershipId}/role', [TeamController::class, 'updateRole']);
+            Route::delete('/team/members/{membershipId}', [TeamController::class, 'removeMember']);
+        });
+    });
+});
