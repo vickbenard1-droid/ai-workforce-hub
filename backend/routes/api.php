@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\AutonomousExecutionController;
 use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\EnterpriseController;
+use App\Http\Controllers\Api\HealthCheckController;
 use App\Http\Controllers\Api\IntegrationController;
 use App\Http\Controllers\Api\IntelligenceController;
 use App\Http\Controllers\Api\SocialMediaController;
@@ -21,8 +22,9 @@ Route::prefix('v1')->group(function () {
     Route::get('/health', fn () => response()->json([
         'status' => 'ok',
         'service' => 'AI Workforce Hub API',
-        'version' => '1.0.0-phase1',
+        'version' => '1.0.0',
     ]));
+    Route::get('/health/deep', [HealthCheckController::class, 'deep']);
 
     Route::middleware('throttle:auth')->group(function () {
         Route::post('/auth/register-business', [AuthController::class, 'registerBusiness']);

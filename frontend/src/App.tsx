@@ -1,10 +1,13 @@
+import { useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AuthPage } from './pages/AuthPage';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { WorkspaceDashboard } from './pages/WorkspaceDashboard';
+import { LandingPage } from './pages/LandingPage';
 
 function AppRouter() {
   const { user, loading } = useAuth();
+  const [showAuth, setShowAuth] = useState(false);
 
   if (loading) {
     return (
@@ -15,7 +18,7 @@ function AppRouter() {
   }
 
   if (!user) {
-    return <AuthPage />;
+    return showAuth ? <AuthPage /> : <LandingPage onGetStarted={() => setShowAuth(true)} />;
   }
 
   if (user.is_super_admin) {
