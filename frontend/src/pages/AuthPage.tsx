@@ -153,35 +153,37 @@ export function AuthPage() {
             </button>
           </form>
 
-          <div className="mt-6 pt-5 border-t border-slate-800">
-            <p className="text-xs font-medium text-slate-400 mb-2">Seeded Test Accounts (Click to fill):</p>
-            <div className="space-y-1.5">
-              <button
-                type="button"
-                onClick={() => quickFill('admin@aiworkforcehub.com', 'AdminPass123!')}
-                className="w-full flex items-center justify-between text-xs px-3 py-2 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300"
-              >
-                <span className="flex items-center gap-2"><ShieldCheck className="h-3.5 w-3.5 text-amber-400" /> Super Admin</span>
-                <span className="text-slate-500">admin@aiworkforcehub.com</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => quickFill('adaeze@acmefintech.com', 'Password123!')}
-                className="w-full flex items-center justify-between text-xs px-3 py-2 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300"
-              >
-                <span className="flex items-center gap-2"><Building2 className="h-3.5 w-3.5 text-indigo-400" /> Acme FinTech</span>
-                <span className="text-slate-500">adaeze@acmefintech.com</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => quickFill('liam@novahealth.io', 'Password123!')}
-                className="w-full flex items-center justify-between text-xs px-3 py-2 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300"
-              >
-                <span className="flex items-center gap-2"><Building2 className="h-3.5 w-3.5 text-emerald-400" /> Nova Health</span>
-                <span className="text-slate-500">liam@novahealth.io</span>
-              </button>
+          {import.meta.env.DEV && (
+            <div className="mt-6 pt-5 border-t border-slate-800">
+              <p className="text-xs font-medium text-slate-400 mb-2">Dev-Only Seeded Accounts (Hidden in Production):</p>
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => quickFill('admin@aiworkforcehub.com', 'AdminPass123!')}
+                  className="w-full flex items-center justify-between text-xs px-3 py-2 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300"
+                >
+                  <span className="flex items-center gap-2"><ShieldCheck className="h-3.5 w-3.5 text-amber-400" /> Super Admin</span>
+                  <span className="text-slate-500">admin@aiworkforcehub.com</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => quickFill('adaeze@acmefintech.com', 'Password123!')}
+                  className="w-full flex items-center justify-between text-xs px-3 py-2 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300"
+                >
+                  <span className="flex items-center gap-2"><Building2 className="h-3.5 w-3.5 text-indigo-400" /> Acme FinTech</span>
+                  <span className="text-slate-500">adaeze@acmefintech.com</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => quickFill('liam@novahealth.io', 'Password123!')}
+                  className="w-full flex items-center justify-between text-xs px-3 py-2 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300"
+                >
+                  <span className="flex items-center gap-2"><Building2 className="h-3.5 w-3.5 text-emerald-400" /> Nova Health</span>
+                  <span className="text-slate-500">liam@novahealth.io</span>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>
