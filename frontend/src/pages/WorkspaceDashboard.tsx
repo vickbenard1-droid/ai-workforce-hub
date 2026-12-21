@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { WorkflowBuilder } from '../components/WorkflowBuilder';
 
 type WorkspaceTab =
   | 'overview'
@@ -402,7 +403,8 @@ export function WorkspaceDashboard() {
 
         {tab === 'tasks' && (
           <div className="space-y-6">
-            <h2 className="text-2xl font-bold text-white">Tasks, Workflows & Approvals</h2>
+            <h2 className="text-2xl font-bold text-white">Tasks, Visual Workflows & Approvals</h2>
+            <WorkflowBuilder tenantId={tenantId} onSaved={loadTab} />
             <form onSubmit={handleCreateTask} className="bg-slate-900 border border-slate-800 rounded-xl p-5 grid grid-cols-1 md:grid-cols-3 gap-3">
               <input required placeholder="Task Title" value={taskForm.title} onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })} className="rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white" />
               <select value={taskForm.agent_id} onChange={(e) => setTaskForm({ ...taskForm, agent_id: e.target.value })} className="rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white">
