@@ -16,6 +16,7 @@ use App\Models\Subscription;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\AiGateway\ProviderHealthService;
 use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -202,5 +203,15 @@ class AdminDashboardController extends Controller
         $this->audit->log('admin.setting_updated', 'PlatformSetting', $setting->id, ['key' => $setting->key]);
 
         return response()->json(['setting' => $setting]);
+    }
+
+    public function healthCheckProvider(int $providerId, ProviderHealthService $healthService): JsonResponse
+    {
+        $provider = AiProvider::findOrFail($providerId);
+        $result = $healthService->checkProvider($provider);
+
+        $this->audit->log('admin.provider_health_checked', 'AiProvider', $provider->id, $result);
+
+        return response()->json(['health' => $result]);
     }
 }

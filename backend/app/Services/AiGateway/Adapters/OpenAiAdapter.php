@@ -13,33 +13,29 @@ class OpenAiAdapter implements AiProviderInterface
     protected string $providerSlug = 'openai';
     protected string $defaultBaseUrl = 'https://api.openai.com/v1';
 
+    public function __construct(?string $providerSlug = null, ?string $defaultBaseUrl = null)
+    {
+        if ($providerSlug) {
+            $this->providerSlug = $providerSlug;
+        }
+        if ($defaultBaseUrl) {
+            $this->defaultBaseUrl = $defaultBaseUrl;
+        }
+    }
+
     public function chat(AiRequest $request, string $apiKey, ?string $baseUrl = null): AiResponse
     {
         $start = microtime(true);
         $url = rtrim($baseUrl ?: $this->defaultBaseUrl, '/') . '/chat/completions';
 
-        $messages = $request->messages;
-        if ($request->systemPrompt) {
-            array_unshift($messages, ['role' => 'system', 'content' => $request->systemPrompt]);
-        }
-
-        $payload = [
-            'model' => $request->modelKey,
-            'messages' => $messages,
-            'temperature' => $request->temperature,
-            'max_tokens' => $request->maxTokens,
-        ];
-
-        if (! empty($request->tools)) {
-            $payload['tools'] = $request->tools;
-        }
+        $payload = $this->buildPayload($request, false);
 
         $response = Http::withToken($apiKey)
             ->timeout(60)
             ->post($url, $payload);
 
         if ($response->failed()) {
-            throw new RuntimeException("Provider [{$this->providerSlug}] error: " . $response->body(), $response->status());
+            throw new RuntimeException("Provider [{$this->providerSlug}] error ({$response->status()}): " . $response->body(), $response->status());
         }
 
         $data = $response->json();
@@ -61,10 +57,68 @@ class OpenAiAdapter implements AiProviderInterface
 
     public function stream(AiRequest $request, string $apiKey, callable $onChunk, ?string $baseUrl = null): AiResponse
     {
-        $response = $this->chat($request, $apiKey, $baseUrl);
-        $onChunk($response->content);
+        $start = microtime(true);
+        $url = rtrim($baseUrl ?: $this->defaultBaseUrl, '/') . '/chat/completions';
 
-        return $response;
+        $payload = $this->buildPayload($request, true);
+        $payload['stream_options'] = ['include_usage' => true];
+
+        $response = Http::withToken($apiKey)
+            ->withHeaders(['Accept' => 'text/event-stream'])
+            ->timeout(90)
+            ->post($url, $payload);
+
+        if ($response->failed()) {
+            throw new RuntimeException("Provider [{$this->providerSlug}] stream error ({$response->status()}): " . $response->body(), $response->status());
+        }
+
+        $body = $response->body();
+        $fullContent = '';
+        $promptTokens = 0;
+        $completionTokens = 0;
+        $totalTokens = 0;
+        $toolCalls = [];
+
+        foreach (preg_split("/\r\n|\n|\r/", $body) as $line) {
+            $line = trim($line);
+            if (! str_starts_with($line, 'data:')) {
+                continue;
+            }
+            $jsonStr = trim(substr($line, 5));
+            if ($jsonStr === '' || $jsonStr === '[DONE]') {
+                continue;
+            }
+
+            $event = json_decode($jsonStr, true);
+            if (! is_array($event)) {
+                continue;
+            }
+
+            $delta = $event['choices'][0]['delta'] ?? [];
+            if (! empty($delta['content'])) {
+                $fullContent .= $delta['content'];
+                $onChunk($delta['content']);
+            }
+            if (! empty($delta['tool_calls'])) {
+                $toolCalls = array_merge($toolCalls, $delta['tool_calls']);
+            }
+            if (! empty($event['usage'])) {
+                $promptTokens = (int) ($event['usage']['prompt_tokens'] ?? $promptTokens);
+                $completionTokens = (int) ($event['usage']['completion_tokens'] ?? $completionTokens);
+                $totalTokens = (int) ($event['usage']['total_tokens'] ?? ($promptTokens + $completionTokens));
+            }
+        }
+
+        return new AiResponse(
+            content: $fullContent,
+            providerSlug: $this->providerSlug,
+            modelKey: $request->modelKey,
+            promptTokens: $promptTokens,
+            completionTokens: $completionTokens,
+            totalTokens: $totalTokens,
+            toolCalls: $toolCalls,
+            latencyMs: (int) ((microtime(true) - $start) * 1000),
+        );
     }
 
     public function healthCheck(string $apiKey, ?string $baseUrl = null): array
@@ -88,5 +142,27 @@ class OpenAiAdapter implements AiProviderInterface
     public function supportsStreaming(): bool
     {
         return true;
+    }
+
+    protected function buildPayload(AiRequest $request, bool $stream): array
+    {
+        $messages = $request->messages;
+        if ($request->systemPrompt) {
+            array_unshift($messages, ['role' => 'system', 'content' => $request->systemPrompt]);
+        }
+
+        $payload = [
+            'model' => $request->modelKey,
+            'messages' => $messages,
+            'temperature' => $request->temperature,
+            'max_tokens' => $request->maxTokens,
+            'stream' => $stream,
+        ];
+
+        if (! empty($request->tools)) {
+            $payload['tools'] = $request->tools;
+        }
+
+        return $payload;
     }
 }

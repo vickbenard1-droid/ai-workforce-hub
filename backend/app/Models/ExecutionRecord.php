@@ -13,6 +13,7 @@ class ExecutionRecord extends Model
 
     protected $fillable = [
         'uuid',
+        'idempotency_key',
         'tenant_id',
         'task_id',
         'agent_id',

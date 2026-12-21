@@ -12,6 +12,7 @@ use App\Services\AiGateway\Adapters\AnthropicAdapter;
 use App\Services\AiGateway\Adapters\GeminiAdapter;
 use App\Services\AiGateway\Adapters\HermesAdapter;
 use App\Services\AiGateway\Adapters\OpenAiAdapter;
+use App\Services\AiGateway\Adapters\OpenAiCompatibleAdapter;
 use App\Services\AiGateway\Contracts\AiProviderInterface;
 use App\Services\AiGateway\DTO\AiRequest;
 use App\Services\AiGateway\DTO\AiResponse;
@@ -23,10 +24,11 @@ class AiModelGateway
 {
     public function __construct(private readonly PromptInjectionGuard $guard) {}
 
-    public function resolveAdapter(string $driver): AiProviderInterface
+    public function resolveAdapter(string $driver, ?string $providerSlug = null, ?string $baseUrl = null): AiProviderInterface
     {
         return match ($driver) {
-            'openai', 'openai_compatible' => new OpenAiAdapter(),
+            'openai' => new OpenAiAdapter($providerSlug ?? 'openai', $baseUrl),
+            'openai_compatible' => new OpenAiCompatibleAdapter($providerSlug ?? 'openai_compatible', $baseUrl),
             'anthropic' => new AnthropicAdapter(),
             'gemini' => new GeminiAdapter(),
             'hermes' => new HermesAdapter(),
@@ -36,7 +38,6 @@ class AiModelGateway
 
     public function resolveCredential(AiProvider $provider, ?int $tenantId = null): ?ProviderCredential
     {
-        // Prefer active tenant BYOK credential if present
         if ($tenantId !== null) {
             $byok = ProviderCredential::where('tenant_id', $tenantId)
                 ->where('ai_provider_id', $provider->id)
@@ -49,7 +50,6 @@ class AiModelGateway
             }
         }
 
-        // Fall back to active platform-managed credential
         return ProviderCredential::whereNull('tenant_id')
             ->where('ai_provider_id', $provider->id)
             ->where('mode', 'platform')
@@ -63,9 +63,10 @@ class AiModelGateway
         int $tenantId,
         ?int $userId = null,
         ?int $agentId = null,
-        ?int $taskId = null
+        ?int $taskId = null,
+        ?callable $onChunk = null,
+        ?string $idempotencyKey = null
     ): AiResponse {
-        // Guard against prompt injection in user messages
         foreach ($request->messages as $msg) {
             if (($msg['role'] ?? '') === 'user') {
                 $check = $this->guard->inspect((string) ($msg['content'] ?? ''));
@@ -78,7 +79,6 @@ class AiModelGateway
         $model->loadMissing('provider');
         $candidates = collect([$model]);
 
-        // Add fallback models from other active providers ordered by priority
         $fallbacks = AiModel::with('provider')
             ->where('is_active', true)
             ->where('id', '!=', $model->id)
@@ -93,7 +93,7 @@ class AiModelGateway
 
         foreach ($candidates as $candidateModel) {
             $provider = $candidateModel->provider;
-            if (! $provider || ! $provider->is_platform_enabled) {
+            if (! $provider || ! $provider->is_platform_enabled || $provider->status === 'offline') {
                 continue;
             }
 
@@ -102,8 +102,18 @@ class AiModelGateway
                 continue;
             }
 
+            // Pre-flight credit check for platform-managed credentials
+            if ($credential->mode === 'platform') {
+                $wallet = CreditWallet::withoutGlobalScope('tenant')->where('tenant_id', $tenantId)->first();
+                if ($wallet && $wallet->balance <= 0) {
+                    throw new RuntimeException('Insufficient workspace credits to execute AI request.');
+                }
+            }
+
             try {
-                $adapter = $this->resolveAdapter($provider->driver);
+                $adapter = $this->resolveAdapter($provider->driver, $provider->slug, $provider->base_url);
+                $shouldStream = ($request->stream || $onChunk !== null) && $adapter->supportsStreaming();
+
                 $providerRequest = new AiRequest(
                     modelKey: $candidateModel->model_key,
                     messages: $request->messages,
@@ -111,15 +121,28 @@ class AiModelGateway
                     tools: $adapter->supportsTools() ? $request->tools : [],
                     temperature: $request->temperature,
                     maxTokens: $request->maxTokens,
-                    stream: $request->stream && $adapter->supportsStreaming(),
+                    stream: $shouldStream,
                     metadata: $request->metadata,
                 );
 
-                $response = $adapter->chat($providerRequest, $credential->encrypted_api_key, $provider->base_url);
+                $response = $shouldStream && $onChunk !== null
+                    ? $adapter->stream($providerRequest, $credential->encrypted_api_key, $onChunk, $provider->base_url)
+                    : $adapter->chat($providerRequest, $credential->encrypted_api_key, $provider->base_url);
+
                 $usedFallback = $attemptIndex > 0;
 
                 $credential->update(['last_used_at' => now()]);
-                $this->recordUsage($tenantId, $userId, $agentId, $taskId, $provider, $candidateModel, $response, $usedFallback);
+                $this->recordUsage(
+                    $tenantId,
+                    $userId,
+                    $agentId,
+                    $taskId,
+                    $provider,
+                    $candidateModel,
+                    $response,
+                    $usedFallback,
+                    $idempotencyKey
+                );
 
                 return new AiResponse(
                     content: $response->content,
@@ -134,12 +157,13 @@ class AiModelGateway
                     raw: $response->raw,
                 );
             } catch (Throwable $e) {
-                $lastException = $e;
+                // Sanitize any accidental key leakage in error messages
+                $safeMessage = str_replace($credential->encrypted_api_key, '[REDACTED]', $e->getMessage());
+                $lastException = new RuntimeException($safeMessage, (int) $e->getCode(), $e);
                 $attemptIndex++;
             }
         }
 
-        // Record failed execution if no provider succeeded
         ExecutionRecord::create([
             'tenant_id' => $tenantId,
             'task_id' => $taskId,
@@ -166,14 +190,21 @@ class AiModelGateway
         AiProvider $provider,
         AiModel $model,
         AiResponse $response,
-        bool $usedFallback
+        bool $usedFallback,
+        ?string $idempotencyKey = null
     ): void {
         $creditsUsed = max(1, (int) ceil(($response->totalTokens / 1000) * max(1, $model->credits_per_1k_tokens)));
         $estimatedCost = (($response->promptTokens / 1000) * (float) $model->input_cost_per_1k)
             + (($response->completionTokens / 1000) * (float) $model->output_cost_per_1k);
 
-        DB::transaction(function () use ($tenantId, $userId, $agentId, $taskId, $provider, $model, $response, $usedFallback, $creditsUsed, $estimatedCost) {
+        DB::transaction(function () use ($tenantId, $userId, $agentId, $taskId, $provider, $model, $response, $usedFallback, $creditsUsed, $estimatedCost, $idempotencyKey) {
+            // Prevent duplicate deduction if idempotency_key was already processed
+            if ($idempotencyKey !== null && CreditTransaction::withoutGlobalScope('tenant')->where('idempotency_key', $idempotencyKey)->exists()) {
+                return;
+            }
+
             $record = ExecutionRecord::create([
+                'idempotency_key' => $idempotencyKey,
                 'tenant_id' => $tenantId,
                 'task_id' => $taskId,
                 'agent_id' => $agentId,
@@ -205,6 +236,7 @@ class AiModelGateway
                     'balance_after' => $wallet->balance,
                     'reference_type' => 'ExecutionRecord',
                     'reference_id' => $record->id,
+                    'idempotency_key' => $idempotencyKey,
                     'description' => "AI usage via {$provider->name} ({$model->display_name})",
                 ]);
             }

@@ -17,6 +17,7 @@ use App\Models\Task;
 use App\Models\TenantMembership;
 use App\Services\AiGateway\AiModelGateway;
 use App\Services\AiGateway\DTO\AiRequest;
+use App\Services\AiGateway\ModelRouter;
 use App\Services\AuditLogger;
 use App\Services\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -62,6 +63,45 @@ class WorkspaceController extends Controller
             ->get();
 
         return response()->json(['models' => $models]);
+    }
+
+    public function routeModel(Request $request, ModelRouter $router): JsonResponse
+    {
+        $validated = $request->validate([
+            'mode' => ['nullable', 'in:auto,manual'],
+            'manual_model_id' => ['nullable', 'integer'],
+            'task_type' => ['nullable', 'string', 'max:64'],
+            'required_capabilities' => ['nullable', 'array'],
+            'preferred_provider_slug' => ['nullable', 'string', 'max:64'],
+            'max_credits_per_1k' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $model = $router->select([
+            ...$validated,
+            'tenant' => $this->tenantContext->get(),
+        ]);
+
+        return response()->json(['model' => $model->load('provider:id,name,slug,status')]);
+    }
+
+    public function usageAnalytics(): JsonResponse
+    {
+        $records = ExecutionRecord::with(['provider:id,name,slug', 'model:id,display_name', 'agent:id,name'])
+            ->latest()
+            ->limit(100)
+            ->get();
+
+        return response()->json([
+            'summary' => [
+                'total_executions' => $records->count(),
+                'succeeded' => $records->where('status', 'succeeded')->count(),
+                'failed' => $records->where('status', 'failed')->count(),
+                'total_tokens' => (int) $records->sum('total_tokens'),
+                'total_credits_used' => (int) $records->sum('credits_used'),
+                'total_estimated_cost' => round((float) $records->sum('estimated_cost'), 6),
+            ],
+            'executions' => $records,
+        ]);
     }
 
     public function listCredentials(): JsonResponse

@@ -36,6 +36,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/subscriptions', [AdminDashboardController::class, 'subscriptions']);
             Route::get('/providers', [AdminDashboardController::class, 'providers']);
             Route::post('/providers/credentials', [AdminDashboardController::class, 'storePlatformCredential']);
+            Route::post('/providers/{providerId}/health-check', [AdminDashboardController::class, 'healthCheckProvider']);
             Route::post('/models', [AdminDashboardController::class, 'storeModel']);
             Route::post('/agents', [AdminDashboardController::class, 'storePlatformAgent']);
             Route::get('/audit-logs', [AdminDashboardController::class, 'auditLogs']);
@@ -47,6 +48,8 @@ Route::prefix('v1')->group(function () {
         Route::prefix('workspace')->middleware('tenant.access')->group(function () {
             Route::get('/overview', [WorkspaceController::class, 'overview']);
             Route::get('/models', [WorkspaceController::class, 'listModels']);
+            Route::post('/models/route', [WorkspaceController::class, 'routeModel']);
+            Route::get('/usage-analytics', [WorkspaceController::class, 'usageAnalytics']);
             Route::put('/settings', [WorkspaceController::class, 'updateSettings']);
 
             // Agents & Marketplace

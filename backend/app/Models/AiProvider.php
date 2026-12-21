@@ -19,6 +19,8 @@ class AiProvider extends Model
         'priority',
         'config',
         'last_health_check_at',
+        'avg_latency_ms',
+        'last_error',
     ];
 
     protected function casts(): array
