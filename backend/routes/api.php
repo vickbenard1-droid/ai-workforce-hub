@@ -4,10 +4,13 @@ use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\AgentController;
 use App\Http\Controllers\Api\AgentEngineController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\AutonomousExecutionController;
 use App\Http\Controllers\Api\BillingController;
+use App\Http\Controllers\Api\IntegrationController;
 use App\Http\Controllers\Api\SocialMediaController;
 use App\Http\Controllers\Api\TaskOrchestrationController;
 use App\Http\Controllers\Api\TeamController;
+use App\Http\Controllers\Api\WorkflowController;
 use App\Http\Controllers\Api\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
@@ -23,6 +26,9 @@ Route::prefix('v1')->group(function () {
         Route::post('/auth/register-business', [AuthController::class, 'registerBusiness']);
         Route::post('/auth/login', [AuthController::class, 'login']);
     });
+
+    // Public OAuth callback endpoint (validated via CSRF-resistant state token)
+    Route::get('/integrations/{provider}/callback', [IntegrationController::class, 'callback']);
 
     // Authenticated endpoints
     Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
@@ -120,6 +126,30 @@ Route::prefix('v1')->group(function () {
                 Route::post('/posts/{postId}/publish', [SocialMediaController::class, 'publishPost']);
                 Route::get('/analytics', [SocialMediaController::class, 'analytics']);
             });
+
+            // Phase 4: Business Integrations, Workflow Automation & Autonomous Execution
+            Route::get('/integrations/available', [IntegrationController::class, 'available']);
+            Route::post('/integrations/{provider}/connect', [IntegrationController::class, 'connect']);
+            Route::get('/integrations/{connectionId}', [IntegrationController::class, 'show']);
+            Route::delete('/integrations/{connectionId}', [IntegrationController::class, 'destroy']);
+            Route::post('/integrations/{connectionId}/test', [IntegrationController::class, 'test']);
+
+            Route::get('/workflows', [WorkflowController::class, 'index']);
+            Route::post('/workflows', [WorkflowController::class, 'store']);
+            Route::get('/workflows/{workflowId}', [WorkflowController::class, 'show']);
+            Route::put('/workflows/{workflowId}', [WorkflowController::class, 'update']);
+            Route::delete('/workflows/{workflowId}', [WorkflowController::class, 'destroy']);
+            Route::post('/workflows/{workflowId}/validate', [WorkflowController::class, 'validateWorkflow']);
+            Route::post('/workflows/{workflowId}/activate', [WorkflowController::class, 'activate']);
+            Route::post('/workflows/{workflowId}/pause', [WorkflowController::class, 'pause']);
+            Route::post('/workflows/{workflowId}/execute', [WorkflowController::class, 'execute']);
+            Route::get('/workflows/{workflowId}/executions', [WorkflowController::class, 'executions']);
+
+            Route::post('/autonomous/execute', [AutonomousExecutionController::class, 'execute']);
+            Route::get('/autonomous/{executionId}', [AutonomousExecutionController::class, 'show']);
+            Route::post('/autonomous/{executionId}/pause', [AutonomousExecutionController::class, 'pause']);
+            Route::post('/autonomous/{executionId}/resume', [AutonomousExecutionController::class, 'resume']);
+            Route::post('/autonomous/{executionId}/cancel', [AutonomousExecutionController::class, 'cancel']);
         });
     });
 });

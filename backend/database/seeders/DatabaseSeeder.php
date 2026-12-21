@@ -281,6 +281,9 @@ class DatabaseSeeder extends Seeder
 
         // 8. Phase 3 Core AI Employees, Tool Registry & Departments
         $this->call(CoreWorkforceSeeder::class);
+
+        // 9. Phase 4 Prebuilt Business Automation Workflow Templates
+        $this->call(WorkflowTemplateSeeder::class);
     }
 
     private function seedTestBusiness(
