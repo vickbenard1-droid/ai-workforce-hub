@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\AgentEngineController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\AutonomousExecutionController;
 use App\Http\Controllers\Api\BillingController;
+use App\Http\Controllers\Api\EnterpriseController;
 use App\Http\Controllers\Api\IntegrationController;
 use App\Http\Controllers\Api\IntelligenceController;
 use App\Http\Controllers\Api\SocialMediaController;
@@ -30,6 +31,8 @@ Route::prefix('v1')->group(function () {
 
     // Public OAuth callback endpoint (validated via CSRF-resistant state token)
     Route::get('/integrations/{provider}/callback', [IntegrationController::class, 'callback']);
+    // Payment gateway webhooks (signature-verified server-side)
+    Route::post('/webhooks/{gateway}', [EnterpriseController::class, 'handleWebhook']);
 
     // Authenticated endpoints
     Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
@@ -167,6 +170,15 @@ Route::prefix('v1')->group(function () {
             Route::post('/evaluations', [IntelligenceController::class, 'storeEvaluation']);
             Route::post('/evaluations/{id}/run', [IntelligenceController::class, 'runEvaluation']);
             Route::get('/agents/{agentId}/performance', [IntelligenceController::class, 'agentPerformance']);
+
+            // Phase 6: Entitlements, Commercial Transactions, Developer API Keys & Enterprise Security
+            Route::get('/entitlements', [EnterpriseController::class, 'entitlements']);
+            Route::get('/billing/transactions', [EnterpriseController::class, 'transactions']);
+            Route::get('/api-keys', [EnterpriseController::class, 'listApiKeys']);
+            Route::post('/api-keys', [EnterpriseController::class, 'createApiKey']);
+            Route::delete('/api-keys/{id}', [EnterpriseController::class, 'revokeApiKey']);
+            Route::get('/enterprise/security-policy', [EnterpriseController::class, 'getSecurityPolicy']);
+            Route::put('/enterprise/security-policy', [EnterpriseController::class, 'upsertSecurityPolicy']);
         });
     });
 });
